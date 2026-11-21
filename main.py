@@ -9,17 +9,56 @@ def load_data(filename="data.json"):
             
     except FileNotFoundError:
         print("File not found")
+        return None
 
     except json.JSONDecodeError:
         print("Invailed JSON format")
+        return None
         
     return data
+
+
+## 행렬 검증 함수
+def validate_matrix(matrix, size):
+    if not isinstance(matrix, list):
+        raise ValueError("행렬은 리스트여야 합니다.")
+    if len(matrix) != size:
+        raise ValueError("행의 개수가 일치하지 않습니다.")
+    for row in matrix:
+        if not isinstance(row, list):
+            raise ValueError("각 행은 리스트여야 합니다.")
+        if len(row) != size:
+            raise ValueError("열의 개수가 일치하지 않습니다.")
+
+    for row in matrix:
+        for value in row:
+            if not isinstance(value, (int, float)) or isinstance(value, bool):
+                raise ValueError("각 행의 요소는 정수 또는 부동소수형이어야 합니다.")
+
+
+##라벨 정규화
+def normalize_label(label):
+    if not isinstance(label, str):
+        raise ValueError("라벨이 문자열이 아닙니다.")
+    nlabel = label.strip().lower()
+    if nlabel in ["cross", "+", "a"]:
+        return "Cross"
+    if nlabel in ["x", "b"]:
+        return "X"
+    if nlabel == "undecided":
+        return "UNDECIDED"
+
+    raise ValueError("알 수 없는 라벨입니다.")
 
 
 ## 필터 선택
 def select_filters(filters, key):
     size = get_pattern_size(key)
     filter_key = f"size_{size}"
+
+    if filter_key not in filters:
+        raise ValueError(f"[{size}]는 지원하지 않는 크기입니다.")
+    
     cross_filter = filters[filter_key]["cross"]
     x_filter = filters[filter_key]["x"]
     
@@ -96,37 +135,137 @@ def classify(score_a, score_b, epsilon=1e-9):
     return "B"
 
 ## 패턴 수동 처리
-def run_mode1(filter_a, filter_b): 
+def run_mode1(filter_a, filter_b, size = 3): 
     
-    data = input_matrix("mode1 패턴", 3)
+    data = input_matrix("mode1 패턴", size)
 
+    validate_matrix(data, size)
+    validate_matrix(filter_a, size)
+    validate_matrix(filter_b, size)
+        
     score_a = mac(data, filter_a)
     score_b = mac(data, filter_b)
+        
+    result = normalize_label(classify(score_a, score_b))
+    answer = normalize_label(input("검사 요소('+' or 'x')   : "))
+        
+    if result != answer :
+        pe_result = "FAIL"
+    else :
+        pe_result = "PASS"
 
-    result = classify(score_a, score_b)
-
-    print("A 점수 : ", score_a)
-    print("B 점수 : ", score_b)
-    print("result : ", result)
+    print(f"{size}")
+    print(f"Cross score : {score_a}")
+    print(f"X score     : {score_b}")
+    print(f"Predicted   : {result}")
+    print(f"Expected    : {answer}")
+    print(f"Result      : {pe_result}")
 
 
 ## 패턴 자동 처리
-def procecss_patterns(patterns, filters):
+def process_patterns(patterns, filters):
 
-    for key, matrix in patterns.items():
-        cross_filter, x_filter = select_filters(filters, key)
-        score_a = mac(matrix, cross_filter)
-        score_b = mac(matrix, x_filter)
-        result = classify(score_a, score_b)
+    total = len(patterns)
+    passed = 0
+    failed = 0
+    errors = 0
 
-        print(f"size_{key}_A : {score_a}")
-        print("size_{key}_B : {scores_b}")
-        print("result{key} : {result}")
-
-
+    print("==============================")
+    print()
+    for key, pattern in patterns.items():
         
+        try:
+            
+            size = get_pattern_size(key)
+
+            matrix = pattern["input"]
+            answer = normalize_label(pattern["expected"])
+            
+            cross_filter, x_filter = select_filters(filters, key)
+            
+            validate_matrix(matrix, size)
+            validate_matrix(cross_filter, size)
+            validate_matrix(x_filter, size)
+            
+            score_a = mac(matrix, cross_filter)
+            score_b = mac(matrix, x_filter)
+            
+            result = normalize_label(classify(score_a, score_b))
+            
+            if result != answer :
+                pe_result = "FAIL"
+                failed += 1
+            else :
+                pe_result = "PASS"
+                passed += 1
+            
+        except ValueError as e:
+            print(f"{key} : 처리 실패({e})")
+            errors += 1
+            continue
+
+        print(f"{key}")
+        print(f"Cross score : {score_a:.2f}")
+        print(f"X score     : {score_b:.2f}")
+        print(f"Predicted   : {result}")
+        print(f"Expected    : {answer}")
+        print(f"Result      : {pe_result}")
+        print()
+
+    print("==============================")
+    print()
+    
+    print(f"TOTAL       : {total}")
+    print(f"PASSED      : {passed}")
+    print(f"FAILED      : {failed}")
+    print(f"ERRORS      : {errors}")
+    
+    if passed + failed > 0:
+        accuracy = ((passed) / (passed + failed)) * 100
+        print(f"Accuracy    : {accuracy:.2f}%")
+    else:
+        print("Accuracy    : None")
+
+
+## 메인 함수
 def main():
-    pass
+    data = load_data()
+
+    if data is None:
+        print("데이터를 불러오지 못했습니다.")
+        return
+
+    filters = data["filters"]
+    patterns = data["patterns"]
+
+    while True:
+        print("1. 수동 입력")
+        print("2. 자동 검증")
+        print("3. 종료")
+
+        choice = input("선택: ").strip()
+
+        if choice == "1":
+            # 수동 입력 모드 실행
+            try:
+                size = int(input("크기 입력     : "))
+                key = f"size_{size}"
+                
+                cross_filter, x_filter = select_filters(filters, key)
+                run_mode1(cross_filter, x_filter, size)
+                
+            except ValueError as e:
+                print(f"입력 오류: {e}")
+
+        elif choice == "2":
+            # 자동 검증 모드 실행
+            process_patterns(patterns, filters)
+
+        elif choice == "3":
+            break
+
+        else:
+            print("잘못된 입력입니다.")
 
 
 if __name__ == "__main__":
