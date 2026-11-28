@@ -1,5 +1,5 @@
-from main import mac, classify
-from main import validate_matrix, get_pattern_size
+from main import *
+import json
 
 
 def test_mac():
@@ -73,9 +73,18 @@ def test_validate_matrix():
         raise AssertionError("예외가 발생하지 않음")
 
 if __name__ == "__main__":
-    test_mac()
-    test_classify()
-    test_get_pattern_size()
-    test_validate_matrix()
 
-    print("모든 단위 테스트 통과")
+    size = int(input("size : "))
+    
+    data = [[1 for _ in range(size)]
+            for _ in range(size)]
+
+    weights = [[0.1 for _ in range(size)]
+               for _ in range(size)]
+    
+    print(mac(data, weights))
+
+    f_data = flatten(data)
+    f_weights = flatten(weights)
+    
+    print(mac_flat(f_data, f_weights))
