@@ -94,14 +94,14 @@ def mac(data, weights):
 
 
 ## matrix(데이터) 입력
-def input_matrix(name, size = 3): ## 기본값 3, 그 외에 사용자가 지정한 사이즈 제작을 위한 size 변수 추가
+def input_matrix(name, size = 3, mode="manual"): ## 기본값 3, 그 외에 사용자가 지정한 사이즈 제작을 위한 size 변수 추가
 
     if type(size) is not int or size < 1: ## 예외사항 처리
         raise ValueError("잘못된 size 입니다.")
         
     matrix = []
 
-    if "test" in name:
+    if mode == "test":
         for i in range(size):
             row = []
             for j in range(size):
@@ -110,27 +110,52 @@ def input_matrix(name, size = 3): ## 기본값 3, 그 외에 사용자가 지정
                            
         return matrix
 
-    print(f"{name} 입력")
-
-    for i in range(size): ## 각 행에 대한 작업 제어
-        while True: ## 행의 각 원소의 입력값 검사 및 행 입력
-            
-            row = input(f"{i+1}행: ").split()
-            
-            if len(row) != size:
-                print(f"{size}개의 값을 입력하세요.")
-                continue
-
-            try:
-                row = [float(x) for x in row] ## 리스트 컴프리헨션
-            except ValueError:
-                print("잘못된 입력입니다.")
-                continue
-
-            matrix.append(row)
-            break
+    elif mode in ["X", "Cross"]:
+        if size < 3 or size % 2 == 0:
+            raise ValueError("3 이상의 홀수만 입력 가능합니다.")
         
-    return matrix
+        center = size // 2
+        thick = size // 8
+        
+        for i in range(size):
+            row = []
+            for j in range(size):
+                
+                if mode == "X":
+                    distance = min(abs(i-j), abs(i+j-(size-1)))
+                else:
+                    distance = min(abs(i-center), abs(j-center))
+                
+                if distance <= thick:
+                    row.append(1)
+                else:
+                    row.append(0)
+            matrix.append(row)
+
+        return matrix
+    
+    else:
+        print(f"{name} 입력")
+
+        for i in range(size): ## 각 행에 대한 작업 제어
+            while True: ## 행의 각 원소의 입력값 검사 및 행 입력
+                
+                row = input(f"{i+1}행: ").split()
+                
+                if len(row) != size:
+                    print(f"{size}개의 값을 입력하세요.")
+                    continue
+
+                try:
+                    row = [float(x) for x in row] ## 리스트 컴프리헨션
+                except ValueError:
+                    print("잘못된 입력입니다.")
+                    continue
+
+                matrix.append(row)
+                break
+            
+        return matrix
 
 
 ## 검사진행 및 결과 반환
@@ -145,16 +170,23 @@ def classify(score_a, score_b, epsilon=1e-9):
     return "B"
 
 ## 패턴 수동 처리
-def run_mode1(filter_a, filter_b, size = 3): 
+def run_mode1(filter_a, filter_b, mode, size = 3):
     
-    data = input_matrix("mode1 패턴", size)
+    data = input_matrix("mode1 패턴", size, mode)
 
     validate_matrix(data, size)
     validate_matrix(filter_a, size)
     validate_matrix(filter_b, size)
-        
-    score_a = mac(data, filter_a)
-    score_b = mac(data, filter_b)
+
+    start = time.perf_counter()
+
+    for i in range(10):
+        score_a = mac(data, filter_a)
+        score_b = mac(data, filter_b)
+
+    end = time.perf_counter()
+
+    mac_time = (end - start) / 10 * 1000
         
     result = normalize_label(classify(score_a, score_b))
     answer = normalize_label(input("검사 요소('+' or 'x')   : "))
@@ -164,12 +196,24 @@ def run_mode1(filter_a, filter_b, size = 3):
     else :
         pe_result = "PASS"
 
+    print("==========matrix==========")
+    for i in data:
+        print(i)
+    print("==========filter_a==========")
+    for i in filter_a:
+        print(i)
+    print("==========filter_b==========")
+    for i in filter_b:
+        print(i)
+    print("==========result==========")
+
     print(f"{size}")
     print(f"Cross score : {score_a:.2f}")
     print(f"X score     : {score_b:.2f}")
     print(f"Predicted   : {result}")
     print(f"Expected    : {answer}")
     print(f"Result      : {pe_result}")
+    print(f"Time(10)    : {mac_time:.6f}(data/ms)")
 
 
 ## 패턴 자동 처리
@@ -327,11 +371,16 @@ def main():
         if choice == "1":
             # 수동 입력 모드 실행
             try:
-                size = int(input("크기 입력     : "))
+                size = int(input("크기 입력 : "))
+                mode = input("패턴 입력타입 선택 (+,x,test,manual): ").strip().lower()
+                if mode in ["+", "x"]:
+                    mode normalize_label(mode)
+                elif mode not in ["test", "menual"]:
+                    raise ValueError("잘못된 입력 타입입니다.")
                 key = f"size_{size}"
                 
                 cross_filter, x_filter = select_filters(filters, key)
-                run_mode1(cross_filter, x_filter, size)
+                run_mode1(cross_filter, x_filter, mode, size)
                 
             except ValueError as e:
                 print(f"입력 오류: {e}")
@@ -361,4 +410,58 @@ def main():
 if __name__ == "__main__":
     main()
 
+##보너스 과제
+def flatten(matrix):
+    return [value for row in matrix for value in row]
+
+def mac_flat(data, weights):
     
+    score = 0
+    if len(data) == 0:
+        raise ValueError("데이터가 비어있습니다.")
+
+    if len(data) != len(weights):
+        raise ValueError("데이터와 필터의 크기가 다릅니다.")
+
+    for dat, wgt in zip(data, weights):
+        score += dat * wgt
+        
+    return score
+
+def compare_mac(size, repeat=1000):
+
+    data = [[1 for _ in range(size)]
+            for _ in range(size)]
+
+    weights = [[0.1 for _ in range(size)]
+               for _ in range(size)]
+
+    flat_data = flatten(data)
+    flat_weights = flatten(weights)
+
+    mac_start = time.perf_counter()
+    for i in range(repeat):
+            mac(data, weights)
+    mac_end = time.perf_counter()
+
+    mac_time = (mac_end - mac_start) / repeat * 1000
+
+    f_mac_start = time.perf_counter()
+    for i in range(repeat):
+            mac_flat(flat_data, flat_weights)
+    f_mac_end = time.perf_counter()
+
+    f_mac_time = (f_mac_end - f_mac_start) / repeat * 1000
+
+    f_and_mac_start = time.perf_counter()
+    for i in range(repeat):
+            flat_data = flatten(data)
+            flat_weights = flatten(weights)
+            mac_flat(flat_data, flat_weights)
+    f_and_mac_end = time.perf_counter()
+
+    f_and_mac_time = (f_and_mac_end - f_and_mac_start) / repeat * 1000
+
+    print(f"mac_time : {mac_time:.3f}")
+    print(f"f_mac_time : {f_mac_time:.3f}")
+    print(f"f_and_mac_time : {f_and_mac_time:.3f}")
