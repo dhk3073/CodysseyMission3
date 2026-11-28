@@ -338,6 +338,7 @@ def summarize_results(results):
     
 ## 시간 측정
 def measure_mac(data, weights, repeat=1000):
+    
     start = time.perf_counter()
 
     for _ in range(repeat):
@@ -346,8 +347,10 @@ def measure_mac(data, weights, repeat=1000):
     end = time.perf_counter()
 
     avg_ms = (end - start) / repeat * 1000
+    size = len(data)
+    repeat_time = pow(size, 2)
 
-    return avg_ms
+    return size, avg_ms, repeat_time
 
 ## 메인 함수
 def main():
@@ -396,9 +399,12 @@ def main():
             test1 = input_matrix("test1", size)
             test2 = input_matrix("test2", size)
             
-            avg_ms = measure_mac(test1, test2)
+            size, avg_ms, times = measure_mac(test1, test2)
+            
 
+            print(f"자료 크기     : {size}")
             print(f"평균 실행 시간: {avg_ms:.6f}ms")
+            print(f"연산 횟수     : {times}회")
 
         elif choice == "4":
             break
